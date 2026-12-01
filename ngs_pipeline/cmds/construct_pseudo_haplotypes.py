@@ -73,14 +73,15 @@ def check_alignment_covers_variants(aln, aln_mate, variants):
     chrom = aln.reference_name
     block_start, block_end = min(aln.reference_start, aln_mate.reference_start, key=lambda x: x if x is not None else float('inf')), \
         max(aln.reference_end, aln_mate.reference_end, key=lambda x: x if x is not None else float('-inf'))
-    variants_in_block = variants.query("chrom == @chrom and pos0 >= @block_start and pos < @block_end")
-    if variants_in_block.shape[0] == 0:
+    marker_col = variants['marker'].values
+    in_block = (variants['chrom'].values == chrom) & (variants['pos0'].values >= block_start) & (variants['pos'].values < block_end)
+    if not in_block.any():
         return False, None
     else:
         # split according to marker & pull out the whole block
         variants_in_block_grouped = []
-        for marker in variants_in_block['marker'].unique():
-            vars_in_marker = variants.query("marker == @marker")
+        for marker in dict.fromkeys(marker_col[in_block]):
+            vars_in_marker = variants[marker_col == marker]
             variants_in_block_grouped.append(vars_in_marker)
         return True, variants_in_block_grouped
 
@@ -103,19 +104,19 @@ def check_pair_info_fix(aln, aln_mate):
     else:
         raise ValueError("Cannot determine read1/read2 in pair")
 
-def get_base_and_qual_at_ref_pos(aln, ref_pos, allow_indels=False):
-    # This return only the alignment segment
-    # ref_positions = aln.get_reference_positions(full_length=True) # incorrect otherwise
-    # start, end = min(ref_positions, key=lambda x: x if x is not None else float('inf')), max(ref_positions, key=lambda x: x if x is not None else float('-inf'))
-    aligned_pairs = aln.get_aligned_pairs(with_seq = True)
-    ref_positions = [ref_pos for _, ref_pos, _ in aligned_pairs]
-    if not ref_pos in ref_positions:
+def index_alignment(aln):
+    # ref_pos -> [(read_pos, ref_pos, ref_base)], query sequence, qualities
+    pairs = {}
+    for read_pos, rpos, base in aln.get_aligned_pairs(with_seq = True):
+        if rpos is not None:
+            pairs.setdefault(rpos, []).append((read_pos, rpos, base))
+    return pairs, aln.query_sequence, aln.query_qualities
+
+def get_base_and_qual_at_ref_pos(aln, ref_pos, allow_indels=False, aln_index=None):
+    pairs, query_sequence, query_qualities = aln_index if aln_index is not None else index_alignment(aln)
+    if not ref_pos in pairs:
         return "?", -1 # not covered
-    interested_pairs = [
-        (read_pos, rpos, base)
-        for read_pos, rpos, base in aligned_pairs
-        if rpos == ref_pos
-    ]
+    interested_pairs = pairs[ref_pos]
     if len(interested_pairs) == 0:
         # Distinguish unexpected no-pair cases from genuinely uncovered positions.
         cerr(f"No aligned pair found at covered reference position {ref_pos}")
@@ -126,10 +127,10 @@ def get_base_and_qual_at_ref_pos(aln, ref_pos, allow_indels=False):
     elif len(interested_pairs) > 1 and allow_indels:
         bases, quals = [], []
         for read_pos, _, reference_base in interested_pairs:
-            base = aln.query_sequence[read_pos]
+            base = query_sequence[read_pos]
             if base.upper() != reference_base.upper():
                 _log(f"Substitution: from {reference_base.upper()} to {base} at read position {ref_pos}")
-            qual = aln.query_qualities[read_pos]
+            qual = query_qualities[read_pos]
             bases.append(base)
             quals.append(qual)
         return bases, quals
@@ -138,18 +139,18 @@ def get_base_and_qual_at_ref_pos(aln, ref_pos, allow_indels=False):
     reference_base = interested_pairs[0][2]
     if read_pos is None:
         return "-", 0 # covered, but deletion
-    base = aln.query_sequence[read_pos]
+    base = query_sequence[read_pos]
     if base.upper() != reference_base.upper():
         _log(f"Substitution: from {reference_base.upper()} to {base} at read position {ref_pos}")
-    qual = aln.query_qualities[read_pos]
+    qual = query_qualities[read_pos]
     return base, qual
 
 def build_haplotype_from_variants_single(aln, covered_variants, min_qual, allow_indels=False, sep = ""):
     haplotype = []
     marker = covered_variants['marker'].iloc[0]
-    for _, var in covered_variants.iterrows():
-        pos = var['pos0'] ### pos0 is 0-based, get_base_and_qual_at_ref_pos pysam use 0-based
-        base, qual = get_base_and_qual_at_ref_pos(aln, pos, allow_indels)
+    aln_index = index_alignment(aln)
+    for pos in covered_variants['pos0'].tolist(): ### pos0 is 0-based, get_base_and_qual_at_ref_pos pysam use 0-based
+        base, qual = get_base_and_qual_at_ref_pos(aln, pos, allow_indels, aln_index)
         if allow_indels:
             if len(base) == 1:
                 if base == "-":
@@ -184,12 +185,12 @@ def build_haplotype_from_variants(aln, aln_mate, covered_variants, min_qual, GOO
 
     haplotype = []
     marker = covered_variants['marker'].iloc[0]
-    for _, var in covered_variants.iterrows():
-        pos = var['pos0'] ### pos0 is 0-based, get_base_and_qual_at_ref_pos pysam use 0-based
-        base1, qual1 = get_base_and_qual_at_ref_pos(r1, pos)
+    r1_index, r2_index = index_alignment(r1), index_alignment(r2)
+    for pos in covered_variants['pos0'].tolist():
+        base1, qual1 = get_base_and_qual_at_ref_pos(r1, pos, aln_index=r1_index)
         if qual1 < min_qual:
             base1 = "?"
-        base2, qual2 = get_base_and_qual_at_ref_pos(r2, pos)
+        base2, qual2 = get_base_and_qual_at_ref_pos(r2, pos, aln_index=r2_index)
         if qual2 < min_qual:
             base2 = "?"
 
