@@ -15,7 +15,7 @@ rule mapping_pe:
         read1 = "<sp>trimmed-reads/trimmed-{idx}_R1.fastq.gz",
         read2 = "<sp>trimmed-reads/trimmed-{idx}_R2.fastq.gz",
     output:
-        bam = "<sp>maps/mapped-{idx}.bam" if keep_paired_bam else temp("<sp>maps/mapped-{idx}.bam"),
+        bam = "<sp>maps/mapped-{idx}.bam" if keep_mapped_bam else temp("<sp>maps/mapped-{idx}.bam"),
     params:
         sample = get_sample,
     threads: 1

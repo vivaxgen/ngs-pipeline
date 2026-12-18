@@ -17,8 +17,8 @@ deduplicate = config.get('deduplicate', True)
 keep_optdeduped_fastq = config.get('keep_optdeduped_fastq', False)
 keep_trimmed_fastq = config.get('keep_trimmed_fastq', False)
 
-keep_paired_bam = config.get('keep_paired_bam', False)
-keep_mapped_bam = config.get('keep_mapped_bam', False) # identical to keep_paired_bam
+keep_paired_bam = config.get('keep_paired_bam', False) # {sample}-{idx}.bam
+keep_mapped_bam = config.get('keep_mapped_bam', keep_paired_bam) # mapped-{idx}.bam
 keep_proper_bam = config.get('keep_proper_bam', False)
 keep_final_bam = config.get('keep_final_bam', False)
 keep_filtered_bam = config.get('keep_filtered_bam', False) or (keep_final_bam if not deduplicate else False)

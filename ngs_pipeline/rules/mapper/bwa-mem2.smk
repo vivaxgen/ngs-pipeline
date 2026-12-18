@@ -28,7 +28,7 @@ rule reads_mapping:
         refmap = f"{refseq}.{idx_extension}"
 
     output:
-        bam = temp_unless("{anypath}maps/mapped-{idx}.bam", keep_paired_bam),
+        bam = temp_unless("{anypath}maps/mapped-{idx}.bam", keep_mapped_bam),
     log:
         log1 = "{anypath}logs/bwa-mem2-{idx}.log",
         log2 = "{anypath}logs/filter-reads-{idx}.json",

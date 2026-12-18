@@ -16,7 +16,7 @@ rule reads_mapping_lr:
         read = "{anypath}trimmed-reads/trimmed-{idx}_R0.fastq.gz"
     output:
         #bam = temp("{pfx}/{sample}/maps/{sample}-{idx}.bam")
-        bam = temp_unless("{anypath}maps/mapped-{idx}.bam", keep_paired_bam),
+        bam = temp_unless("{anypath}maps/mapped-{idx}.bam", keep_mapped_bam),
     log:
         log1 = "{anypath}logs/minimap2-{idx}.log",
     params:

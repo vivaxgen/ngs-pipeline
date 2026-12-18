@@ -16,7 +16,7 @@ rule reads_mapping_pe:
         read2 = "{anypath}trimmed-reads/trimmed-{idx}_R2.fastq.gz",
     output:
         #bam = temp_unless(replace_sp("<sp>maps/{sample}-{idx}.bam"), keep_paired_bam),
-        bam = temp_unless("{anypath}maps/mapped-{idx}.bam", keep_paired_bam),
+        bam = temp_unless("{anypath}maps/mapped-{idx}.bam", keep_mapped_bam),
     wildcard_constraints:
         sample = r'[.\w-]+'  # Explicitly overriding locally fixes the parsing bug
     log:
